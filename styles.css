@@ -1901,3 +1901,25 @@ kbd.is-down { transform: translateY(2px); background: var(--gold-bright); border
   image-rendering: crisp-edges;
   image-rendering: pixelated;
 }
+
+/* 邀请码与真实模式 */
+.invite-section { flex: 1 0 100%; display: grid; gap: 6px; padding-top: 11px; border-top: 1px solid rgba(255, 246, 227, .09); }
+.invite-message { flex: 1 0 100%; min-height: 0; }
+.invite-unlocked { flex: 1 0 100%; padding: 9px 11px; color: var(--mint); background: rgba(154, 216, 191, .08); border: 1px solid rgba(154, 216, 191, .24); border-radius: 11px; font-size: 10px; font-weight: 800; }
+.real-mode-row { position: relative; flex: 1 0 100%; display: flex; align-items: center; gap: 12px; padding: 10px 11px; background: rgba(7, 27, 25, .42); border: 1px solid rgba(255, 246, 227, .11); border-radius: 13px; cursor: pointer; }
+.real-mode-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.real-mode-copy strong { color: #fff7e7; font-size: 12px; }
+.real-mode-copy small { color: rgba(255, 246, 227, .5); font-size: 9px; line-height: 1.4; }
+.real-mode-row input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.real-mode-switch { position: relative; width: 44px; height: 24px; flex: 0 0 44px; border-radius: 999px; background: rgba(255, 246, 227, .15); border: 1px solid rgba(255, 246, 227, .18); transition: background .18s ease, border-color .18s ease; }
+.real-mode-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff7e7; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); transition: transform .18s ease; }
+.real-mode-row input:checked + .real-mode-switch { background: var(--mint); border-color: rgba(255, 255, 255, .4); }
+.real-mode-row input:checked + .real-mode-switch::after { transform: translateX(20px); }
+.real-mode-row input:focus-visible + .real-mode-switch { outline: 3px solid var(--gold-bright); outline-offset: 2px; }
+
+/* 真实模式恢复原来的照片采样和头像裁切方式 */
+body.real-photo-mode .hero-photo,
+body.real-photo-mode .character-choice-avatar img,
+body.real-photo-mode .avatar-wrap img { image-rendering: auto; }
+body.real-photo-mode .character-choice-avatar img { object-fit: cover; object-position: 50% 22%; transform: scale(1.16); }
+body.real-photo-mode .avatar-wrap img { object-fit: cover; object-position: 50% 26%; transform: scale(1.18); }

@@ -125,14 +125,16 @@
   const EARTH_SKILL_OWNER_ID = 'jacket';
   const VOID_SKILL_OWNER_ID = 'bangs';
   const CHARACTERS = [
-    { id: 'original', name: '猫耳主角', badge: '初代', imageSrc: 'assets/protagonist.webp', note: '红白外套 · 初代猫耳主角', accent: '#b33f50', exclusiveSkill: '颗秒' },
-    { id: 'glasses', name: '眼镜学长', badge: '新', imageSrc: 'assets/character-glasses.webp', note: '圆框眼镜 · 薄荷绿背包', accent: '#6ea99d', exclusiveSkill: '前女友' },
-    { id: 'jacket', name: '红白学弟', badge: '新', imageSrc: 'assets/character-jacket.webp', note: '红白外套 · 侧身微笑', accent: '#b54859', exclusiveSkill: '老吴撼地掌' },
-    { id: 'bangs', name: '刘海同学', badge: '新', imageSrc: 'assets/character-bangs.webp', note: '红白外套 · 黑色刘海', accent: '#cf6874', exclusiveSkill: '虚式：呲' }
+    { id: 'original', name: '猫耳主角', badge: '初代', imageSrc: 'assets/protagonist.webp', realImageSrc: 'assets/real/protagonist.webp', note: '红白外套 · 初代猫耳主角', accent: '#b33f50', exclusiveSkill: '颗秒' },
+    { id: 'glasses', name: '眼镜学长', badge: '新', imageSrc: 'assets/character-glasses.webp', realImageSrc: 'assets/real/character-glasses.webp', note: '圆框眼镜 · 薄荷绿背包', accent: '#6ea99d', exclusiveSkill: '前女友' },
+    { id: 'jacket', name: '红白学弟', badge: '新', imageSrc: 'assets/character-jacket.webp', realImageSrc: 'assets/real/character-jacket.webp', note: '红白外套 · 侧身微笑', accent: '#b54859', exclusiveSkill: '老吴撼地掌' },
+    { id: 'bangs', name: '刘海同学', badge: '新', imageSrc: 'assets/character-bangs.webp', realImageSrc: 'assets/real/character-bangs.webp', note: '红白外套 · 黑色刘海', accent: '#cf6874', exclusiveSkill: '虚式：呲' }
   ];
   CHARACTERS.forEach((character) => {
     character.image = new Image();
     character.image.src = character.imageSrc;
+    character.realImage = new Image();
+    character.realImage.src = character.realImageSrc;
   });
   const VOID_IMAGES = {
     snap: new Image(),
@@ -147,7 +149,26 @@
 
   let characterButtons = [];
   let selectedCharacter = CHARACTERS[0];
+  let realModeEnabled = false;
   let heroImg = selectedCharacter.image;
+  const getCharacterImage = (character) => realModeEnabled ? character.realImage : character.image;
+  const getCharacterImageSrc = (character) => realModeEnabled ? character.realImageSrc : character.imageSrc;
+
+  function setRealMode(enabled) {
+    realModeEnabled = !!enabled;
+    document.body.classList.toggle('real-photo-mode', realModeEnabled);
+    exGirlfriendImg.src = realModeEnabled ? 'assets/real/character-ex-girlfriend.png' : 'assets/character-ex-girlfriend.png';
+    VOID_IMAGES.snap.src = realModeEnabled ? 'assets/real/void-snap.webp' : 'assets/void-snap.webp';
+    heroImg = getCharacterImage(selectedCharacter);
+    if (heroPhoto) heroPhoto.src = getCharacterImageSrc(selectedCharacter);
+    if (playerAvatar) playerAvatar.src = getCharacterImageSrc(selectedCharacter);
+    characterButtons.forEach((button, index) => {
+      const character = CHARACTERS[index];
+      const image = button.querySelector('.character-choice-avatar img');
+      if (character && image) image.src = getCharacterImageSrc(character);
+    });
+  }
+  window.addEventListener('bfsu:real-mode-changed', (event) => setRealMode(!!event.detail?.enabled));
   const characterCanUseSkill = (character = selectedCharacter) => !!character.exclusiveSkill;
 
   // ---------- World data (one tile, repeated 3 × 3 across the enlarged map) ----------
@@ -1443,7 +1464,7 @@
     const canUseSkill = characterCanUseSkill(character);
     const info = characterSkillInfo(character);
     selectedCharacter = character;
-    heroImg = character.image;
+    heroImg = getCharacterImage(character);
 
     characterButtons.forEach((button, buttonIndex) => {
       const selected = buttonIndex === resolvedIndex;
@@ -1452,9 +1473,9 @@
     });
 
     characterNameLabel.textContent = info.label;
-    heroPhoto.src = character.imageSrc;
+    heroPhoto.src = getCharacterImageSrc(character);
     heroPhoto.alt = character.name + '立绘';
-    playerAvatar.src = character.imageSrc;
+    playerAvatar.src = getCharacterImageSrc(character);
     playerAvatar.alt = character.name + '头像';
     playerName.textContent = character.name;
     characterSkillNote.textContent = info.note;
@@ -1491,7 +1512,7 @@
       button.setAttribute('aria-checked', 'false');
       button.setAttribute('aria-label', `${character.name}，${character.badge === '初代' ? '初代主角' : '新主角'}，${exclusiveLabel}`);
       button.innerHTML = `
-        <span class="character-choice-avatar"><img src="${character.imageSrc}" alt="${character.name}" draggable="false"></span>
+        <span class="character-choice-avatar"><img src="${getCharacterImageSrc(character)}" alt="${character.name}" draggable="false"></span>
         <span class="character-choice-name">${character.name}</span>
         <span class="character-choice-tag${character.badge === '初代' ? ' is-original' : ''}">${character.badge}</span>`;
       button.addEventListener('click', () => selectCharacter(index, true));
@@ -3980,7 +4001,7 @@
           c.rotate(-.06 + Math.sin(state.time * 5) * .04);
           c.shadowColor = '#a770ef';
           c.shadowBlur = 28;
-          c.imageSmoothingEnabled = false;
+          c.imageSmoothingEnabled = realModeEnabled;
           c.drawImage(snapImg, -57, -103, 114, 206);
           c.restore();
         }
@@ -4395,7 +4416,7 @@
       c.shadowBlur = 22;
       c.shadowOffsetX = 0;
       c.shadowOffsetY = 5;
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = realModeEnabled;
       c.drawImage(exGirlfriendImg, -drawW / 2, -drawH + 3, drawW, drawH);
       c.restore();
     } else {
@@ -4521,7 +4542,7 @@
       c.shadowBlur = skill.active ? 28 : 13;
       c.shadowOffsetX = skill.active ? 0 : 4;
       c.shadowOffsetY = skill.active ? 0 : 8;
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = realModeEnabled;
       c.drawImage(heroImg, -drawW / 2, -drawH + 3, drawW, drawH);
       c.restore();
     } else {
@@ -5565,6 +5586,7 @@
   const moveCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
   window.addEventListener('keydown', (event) => {
+    if (document.body.classList.contains('social-modal-open')) return;
     if (!state.started) {
       if (event.code === 'Enter' || event.code === 'Space') {
         event.preventDefault();

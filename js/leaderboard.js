@@ -13,6 +13,8 @@
   let authMode = 'login';
   let authBusy = false;
   let renameBusy = false;
+  let inviteBusy = false;
+  let realModeBusy = false;
   let leaderboardMode = 'normal';
   let leaderboardRequestId = 0;
   let pendingRun = null;
@@ -42,6 +44,7 @@
     if (/database error saving new user/i.test(message)) return '这个昵称已经被使用，请换一个昵称。';
     if (/duplicate key|unique constraint|profiles_nickname/i.test(message)) return '这个昵称已经被使用，请换一个昵称。';
     if (/invalid email/i.test(message)) return '请输入正确的邮箱地址。';
+    if (/real_mode_locked/i.test(message)) return '请先输入有效邀请码解锁真实模式。';
     if (/network|failed to fetch|load failed/i.test(message)) return '网络连接失败，请稍后重试。';
     return '操作失败，请稍后重试。';
   }
@@ -140,7 +143,7 @@
   }
 
   async function fetchProfile(userId) {
-    const rows = await authenticatedRequest(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,nickname`);
+    const rows = await authenticatedRequest(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,nickname,real_mode_unlocked,real_mode_enabled`);
     if (Array.isArray(rows) && rows[0]) return rows[0];
     return null;
   }
@@ -165,6 +168,20 @@
   async function nicknameAvailable(nickname) {
     const rows = await apiRequest(`/rest/v1/profiles?select=id&nickname=ilike.${encodeURIComponent(nickname)}&limit=1`, { token: API_KEY });
     return !Array.isArray(rows) || rows.length === 0;
+  }
+
+  async function redeemInviteCode(code) {
+    return authenticatedRequest('/rest/v1/rpc/redeem_invite_code', {
+      method: 'POST',
+      body: { p_code: code }
+    });
+  }
+
+  async function setRealModeRemote(enabled) {
+    return authenticatedRequest('/rest/v1/rpc/set_real_mode', {
+      method: 'POST',
+      body: { p_enabled: !!enabled }
+    });
   }
 
   async function renameProfile(nickname) {
@@ -240,6 +257,12 @@
     els.renameMessage.dataset.type = type;
   }
 
+  function setInviteMessage(message, type = '') {
+    if (!els?.inviteMessage) return;
+    els.inviteMessage.textContent = message;
+    els.inviteMessage.dataset.type = type;
+  }
+
   function setAuthMode(mode) {
     authMode = mode === 'register' ? 'register' : 'login';
     const registerMode = authMode === 'register';
@@ -294,13 +317,28 @@
       els.accountEmail.textContent = session?.user?.email || '';
       els.accountAvatar.textContent = nickname.slice(0, 1).toUpperCase();
       els.renameInput.value = nickname;
+      const unlocked = !!profile.real_mode_unlocked;
+      els.inviteForm.hidden = unlocked;
+      els.inviteUnlocked.hidden = !unlocked;
+      els.realModeRow.hidden = !unlocked;
+      els.realModeToggle.checked = unlocked && !!profile.real_mode_enabled;
+      if (!unlocked) els.inviteCodeInput.value = '';
     } else {
       setAuthMode(authMode);
       setAuthMessage('', '');
       els.renameInput.value = '';
       setRenameMessage('', '');
+      els.inviteCodeInput.value = '';
+      els.inviteForm.hidden = false;
+      els.inviteUnlocked.hidden = true;
+      els.realModeRow.hidden = true;
+      els.realModeToggle.checked = false;
+      setInviteMessage('', '');
     }
     refreshResultStatus();
+    window.dispatchEvent(new CustomEvent('bfsu:real-mode-changed', {
+      detail: { enabled: loggedIn && !!profile.real_mode_unlocked && !!profile.real_mode_enabled }
+    }));
   }
 
   function openModal(overlay) {
@@ -318,6 +356,7 @@
   function openAccountModal() {
     refreshAuthUI();
     setRenameMessage('', '');
+    setInviteMessage('', '');
     openModal(els.accountOverlay);
     if (!profile) {
       setTimeout(() => (authMode === 'register' ? els.authNickname : els.authEmail).focus(), 60);
@@ -562,6 +601,60 @@
     }
   }
 
+  async function handleInviteSubmit(event) {
+    event.preventDefault();
+    if (inviteBusy || !profile) return;
+    const code = els.inviteCodeInput.value.trim();
+    if (!code) {
+      setInviteMessage('请输入邀请码。', 'error');
+      els.inviteCodeInput.focus();
+      return;
+    }
+    inviteBusy = true;
+    els.inviteBtn.disabled = true;
+    setInviteMessage('正在验证邀请码…', 'loading');
+    try {
+      const accepted = await redeemInviteCode(code);
+      if (!accepted) throw new Error('INVALID_INVITE');
+      profile.real_mode_unlocked = true;
+      els.inviteCodeInput.value = '';
+      refreshAuthUI();
+      setInviteMessage('邀请码验证成功，真实模式已解锁。', 'success');
+    } catch (error) {
+      if (error?.message === 'INVALID_INVITE') setInviteMessage('邀请码无效，请检查后重试。', 'error');
+      else setInviteMessage(mapAuthError(error), 'error');
+    } finally {
+      inviteBusy = false;
+      els.inviteBtn.disabled = false;
+    }
+  }
+
+  async function handleRealModeChange() {
+    if (realModeBusy || !profile?.real_mode_unlocked) return;
+    const requested = !!els.realModeToggle.checked;
+    const previous = !!profile.real_mode_enabled;
+    realModeBusy = true;
+    els.realModeToggle.disabled = true;
+    try {
+      const saved = await setRealModeRemote(requested);
+      profile.real_mode_enabled = !!saved;
+      refreshAuthUI();
+      setInviteMessage(
+        profile.real_mode_enabled
+          ? '真实模式已开启：人物已切换为之前的真实照片。'
+          : '真实模式已关闭：人物已恢复为 Q 版像素风。',
+        'success'
+      );
+    } catch (error) {
+      profile.real_mode_enabled = previous;
+      refreshAuthUI();
+      setInviteMessage(mapAuthError(error), 'error');
+    } finally {
+      realModeBusy = false;
+      els.realModeToggle.disabled = false;
+    }
+  }
+
   function bindEvents() {
     els.accountOpenBtn.addEventListener('click', openAccountModal);
     els.resultAccountBtn.addEventListener('click', () => {
@@ -582,12 +675,16 @@
     els.registerTab.addEventListener('click', () => setAuthMode('register'));
     els.authForm.addEventListener('submit', handleAuthSubmit);
     els.renameForm.addEventListener('submit', handleRenameSubmit);
+    els.inviteForm.addEventListener('submit', handleInviteSubmit);
+    els.realModeToggle.addEventListener('change', handleRealModeChange);
     els.logoutBtn.addEventListener('click', async () => {
       els.logoutBtn.disabled = true;
       await signOut();
       els.logoutBtn.disabled = false;
       els.renameInput.value = '';
+      els.inviteCodeInput.value = '';
       setRenameMessage('', '');
+      setInviteMessage('', '');
       setAuthMode('login');
       refreshAuthUI();
       if (pendingRun) {
@@ -609,16 +706,11 @@
       const accountOpen = !els.accountOverlay.hidden;
       const leaderboardOpen = !els.leaderboardOverlay.hidden;
       if (!accountOpen && !leaderboardOpen) return;
-      if (event.code === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (accountOpen) closeModal(els.accountOverlay);
-        else closeModal(els.leaderboardOverlay);
-        return;
-      }
-      const tag = event.target?.tagName;
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      if (!typing) event.stopImmediatePropagation();
+      if (event.code !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (accountOpen) closeModal(els.accountOverlay);
+      else closeModal(els.leaderboardOverlay);
     }, true);
   }
 
@@ -649,6 +741,13 @@
       renameInput: $('renameInput'),
       renameBtn: $('renameBtn'),
       renameMessage: $('renameMessage'),
+      inviteForm: $('inviteForm'),
+      inviteCodeInput: $('inviteCodeInput'),
+      inviteBtn: $('inviteBtn'),
+      inviteMessage: $('inviteMessage'),
+      inviteUnlocked: $('inviteUnlocked'),
+      realModeRow: $('realModeRow'),
+      realModeToggle: $('realModeToggle'),
       leaderboardOverlay: $('leaderboardOverlay'),
       leaderboardCloseBtn: $('leaderboardCloseBtn'),
       leaderboardTabs: Array.from(document.querySelectorAll('.leaderboard-tab')),

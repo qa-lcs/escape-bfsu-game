@@ -239,7 +239,7 @@ button, canvas { -webkit-tap-highlight-color: transparent; }
   border: 2px solid rgba(255, 246, 227, .75);
   box-shadow: 0 5px 14px rgba(4, 17, 16, .25);
 }
-.avatar-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 26%; transform: scale(1.18); }
+.avatar-wrap img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; transform: scale(1.12); }
 .online-dot {
   position: absolute;
   right: 2px;
@@ -1473,7 +1473,7 @@ kbd.is-down { transform: translateY(2px); background: var(--gold-bright); border
   box-shadow: 0 5px 13px rgba(3, 17, 15, .24);
   transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
-.character-choice-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.16); }
+.character-choice-avatar img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; transform: scale(1.08); }
 .character-choice.is-selected .character-choice-avatar {
   border-color: #fff2c7;
   box-shadow: 0 0 0 3px rgba(255, 217, 140, .22), 0 0 18px rgba(255, 201, 104, .48), 0 5px 13px rgba(3, 17, 15, .24);

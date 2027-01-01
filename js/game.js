@@ -3980,6 +3980,7 @@
           c.rotate(-.06 + Math.sin(state.time * 5) * .04);
           c.shadowColor = '#a770ef';
           c.shadowBlur = 28;
+          c.imageSmoothingEnabled = false;
           c.drawImage(snapImg, -57, -103, 114, 206);
           c.restore();
         }
@@ -4394,6 +4395,7 @@
       c.shadowBlur = 22;
       c.shadowOffsetX = 0;
       c.shadowOffsetY = 5;
+      c.imageSmoothingEnabled = false;
       c.drawImage(exGirlfriendImg, -drawW / 2, -drawH + 3, drawW, drawH);
       c.restore();
     } else {
@@ -4519,6 +4521,7 @@
       c.shadowBlur = skill.active ? 28 : 13;
       c.shadowOffsetX = skill.active ? 0 : 4;
       c.shadowOffsetY = skill.active ? 0 : 8;
+      c.imageSmoothingEnabled = false;
       c.drawImage(heroImg, -drawW / 2, -drawH + 3, drawW, drawH);
       c.restore();
     } else {

@@ -1886,3 +1886,11 @@ kbd.is-down { transform: translateY(2px); background: var(--gold-bright); border
   .result-account-row .social-mini-btn { width: 100%; margin-left: 0; }
   .leaderboard-row { grid-template-columns: 34px minmax(0, 1fr) 78px 55px; }
 }
+
+/* 像素风角色图片保持最近邻采样，避免被浏览器模糊 */
+.hero-photo,
+.character-choice-avatar img,
+.avatar-wrap img {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}

@@ -1817,13 +1817,20 @@ kbd.is-down { transform: translateY(2px); background: var(--gold-bright); border
 .auth-message[data-type="loading"] { color: var(--gold-bright); }
 .auth-submit { width: 100%; min-width: 0; margin-top: 2px; }
 .auth-submit:disabled { cursor: wait; filter: saturate(.65); opacity: .7; }
-.signed-in-panel { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 13px; background: rgba(7, 27, 25, .38); border: 1px solid rgba(255, 246, 227, .1); border-radius: 16px; }
+.signed-in-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; padding: 13px; background: rgba(7, 27, 25, .38); border: 1px solid rgba(255, 246, 227, .1); border-radius: 16px; }
 .signed-in-avatar { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; color: var(--ink); background: linear-gradient(145deg, #d7f7e9, #7ed1b5); border: 2px solid rgba(255, 255, 255, .38); border-radius: 15px; font-size: 20px; font-weight: 900; }
 .signed-in-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .signed-in-copy small { color: var(--mint); font-size: 9px; font-weight: 900; letter-spacing: .12em; }
 .signed-in-copy strong { overflow: hidden; color: #fff7e7; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .signed-in-copy span { overflow: hidden; color: rgba(255, 246, 227, .5); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .signed-in-panel .secondary-btn { flex: 0 0 auto; padding: 10px 12px; font-size: 10px; }
+.rename-form { flex: 1 0 100%; display: grid; gap: 6px; padding-top: 11px; border-top: 1px solid rgba(255, 246, 227, .09); }
+.rename-label { color: rgba(255, 246, 227, .68); font-size: 10px; font-weight: 800; }
+.rename-row { display: flex; align-items: center; gap: 7px; }
+.rename-row input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; color: var(--paper); background: rgba(7, 27, 25, .46); border: 1px solid rgba(255, 246, 227, .14); border-radius: 10px; outline: none; font: inherit; font-size: 11px; }
+.rename-row input::placeholder { color: rgba(255, 246, 227, .32); }
+.rename-row input:focus { border-color: rgba(255, 217, 140, .72); box-shadow: 0 0 0 3px rgba(255, 217, 140, .1); }
+.rename-row .social-mini-btn { min-width: 78px; min-height: 36px; }
 .leaderboard-card { display: flex; width: min(760px, 100%); max-height: min(92vh, 780px); flex-direction: column; overflow: hidden; }
 .leaderboard-card > p { margin-bottom: 16px; }
 .leaderboard-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

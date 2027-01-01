@@ -12,6 +12,7 @@
   let profile = null;
   let authMode = 'login';
   let authBusy = false;
+  let renameBusy = false;
   let leaderboardMode = 'normal';
   let leaderboardRequestId = 0;
   let pendingRun = null;
@@ -27,6 +28,10 @@
     return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
   }
 
+  function isValidNickname(nickname) {
+    return /^[\p{L}\p{N}·]{2,16}$/u.test(nickname);
+  }
+
   function mapAuthError(error) {
     const message = String(error?.message || error || '');
     if (/invalid login credentials/i.test(message)) return '邮箱或密码错误。';
@@ -35,6 +40,7 @@
     if (/password.*(6|six)|weak password/i.test(message)) return '密码至少需要 6 位。';
     if (/rate limit|too many/i.test(message)) return '操作太频繁，请稍等一会儿再试。';
     if (/database error saving new user/i.test(message)) return '这个昵称已经被使用，请换一个昵称。';
+    if (/duplicate key|unique constraint|profiles_nickname/i.test(message)) return '这个昵称已经被使用，请换一个昵称。';
     if (/invalid email/i.test(message)) return '请输入正确的邮箱地址。';
     if (/network|failed to fetch|load failed/i.test(message)) return '网络连接失败，请稍后重试。';
     return '操作失败，请稍后重试。';
@@ -161,6 +167,18 @@
     return !Array.isArray(rows) || rows.length === 0;
   }
 
+  async function renameProfile(nickname) {
+    if (!profile || !session) throw new Error('AUTH_REQUIRED');
+    if (!(await nicknameAvailable(nickname))) throw new Error('NICKNAME_TAKEN');
+    const rows = await authenticatedRequest(`/rest/v1/profiles?id=eq.${encodeURIComponent(profile.id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: { nickname, updated_at: new Date().toISOString() }
+    });
+    if (!Array.isArray(rows) || !rows[0]) throw new Error('RENAME_EMPTY');
+    return rows[0];
+  }
+
   async function signIn(email, password) {
     const data = await apiRequest('/auth/v1/token?grant_type=password', {
       method: 'POST',
@@ -216,6 +234,12 @@
     els.authMessage.dataset.type = type;
   }
 
+  function setRenameMessage(message, type = '') {
+    if (!els?.renameMessage) return;
+    els.renameMessage.textContent = message;
+    els.renameMessage.dataset.type = type;
+  }
+
   function setAuthMode(mode) {
     authMode = mode === 'register' ? 'register' : 'login';
     const registerMode = authMode === 'register';
@@ -269,9 +293,12 @@
       els.accountNickname.textContent = nickname;
       els.accountEmail.textContent = session?.user?.email || '';
       els.accountAvatar.textContent = nickname.slice(0, 1).toUpperCase();
+      els.renameInput.value = nickname;
     } else {
       setAuthMode(authMode);
       setAuthMessage('', '');
+      els.renameInput.value = '';
+      setRenameMessage('', '');
     }
     refreshResultStatus();
   }
@@ -290,6 +317,7 @@
 
   function openAccountModal() {
     refreshAuthUI();
+    setRenameMessage('', '');
     openModal(els.accountOverlay);
     if (!profile) {
       setTimeout(() => (authMode === 'register' ? els.authNickname : els.authEmail).focus(), 60);
@@ -463,7 +491,7 @@
       return;
     }
     if (authMode === 'register') {
-      if (!/^[\p{L}\p{N}·]{2,16}$/u.test(nickname)) {
+      if (!isValidNickname(nickname)) {
         setAuthMessage('昵称需为 2–16 位中文、字母或数字。', 'error');
         els.authNickname.focus();
         return;
@@ -495,6 +523,45 @@
     }
   }
 
+  async function handleRenameSubmit(event) {
+    event.preventDefault();
+    if (renameBusy || !profile) return;
+    const nickname = els.renameInput.value.trim();
+    if (!isValidNickname(nickname)) {
+      setRenameMessage('昵称需为 2–16 位中文、字母或数字。', 'error');
+      els.renameInput.focus();
+      return;
+    }
+    if (nickname === profile.nickname) {
+      setRenameMessage('新昵称和当前昵称相同。', 'error');
+      return;
+    }
+    renameBusy = true;
+    els.renameBtn.disabled = true;
+    setRenameMessage('正在保存新昵称…', 'loading');
+    const oldNickname = profile.nickname;
+    try {
+      const updated = await renameProfile(nickname);
+      profile.nickname = updated.nickname || nickname;
+      if (resultState?.text?.includes(oldNickname)) {
+        resultState.text = resultState.text.split(oldNickname).join(profile.nickname);
+      }
+      refreshAuthUI();
+      els.renameInput.value = profile.nickname;
+      setRenameMessage('昵称已修改，排行榜会同步显示新昵称。', 'success');
+      if (!els.leaderboardOverlay.hidden) void loadLeaderboard(leaderboardMode);
+    } catch (error) {
+      if (error?.message === 'NICKNAME_TAKEN' || /duplicate key|unique constraint|profiles_nickname/i.test(String(error?.message || ''))) {
+        setRenameMessage('这个昵称已经被使用，请换一个。', 'error');
+      } else {
+        setRenameMessage(mapAuthError(error), 'error');
+      }
+    } finally {
+      renameBusy = false;
+      els.renameBtn.disabled = false;
+    }
+  }
+
   function bindEvents() {
     els.accountOpenBtn.addEventListener('click', openAccountModal);
     els.resultAccountBtn.addEventListener('click', () => {
@@ -514,10 +581,13 @@
     els.loginTab.addEventListener('click', () => setAuthMode('login'));
     els.registerTab.addEventListener('click', () => setAuthMode('register'));
     els.authForm.addEventListener('submit', handleAuthSubmit);
+    els.renameForm.addEventListener('submit', handleRenameSubmit);
     els.logoutBtn.addEventListener('click', async () => {
       els.logoutBtn.disabled = true;
       await signOut();
       els.logoutBtn.disabled = false;
+      els.renameInput.value = '';
+      setRenameMessage('', '');
       setAuthMode('login');
       refreshAuthUI();
       if (pendingRun) {
@@ -575,6 +645,10 @@
       accountNickname: $('accountNickname'),
       accountEmail: $('accountEmail'),
       logoutBtn: $('logoutBtn'),
+      renameForm: $('renameForm'),
+      renameInput: $('renameInput'),
+      renameBtn: $('renameBtn'),
+      renameMessage: $('renameMessage'),
       leaderboardOverlay: $('leaderboardOverlay'),
       leaderboardCloseBtn: $('leaderboardCloseBtn'),
       leaderboardTabs: Array.from(document.querySelectorAll('.leaderboard-tab')),

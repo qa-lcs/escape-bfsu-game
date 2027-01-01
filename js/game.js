@@ -3431,6 +3431,18 @@
     resultLevel.textContent = 'LV.' + stats.level;
     resultOverlay.hidden = false;
 
+    const reportedRunTime = effectiveVictory ? RUN_DURATION : state.runTime;
+    window.dispatchEvent(new CustomEvent('bfsu:run-ended', {
+      detail: {
+        runId: 'run-' + Date.now() + '-' + Math.floor(Math.random() * 1000000),
+        mode: endless ? 'endless' : 'normal',
+        runTime: Number(Math.max(0, reportedRunTime).toFixed(2)),
+        kills: stats.kills,
+        level: stats.level,
+        victory: effectiveVictory
+      }
+    }));
+
     if (effectiveVictory) {
       spawnConfetti(140);
       playVictory();
@@ -5392,6 +5404,11 @@
     updateHUD(true);
     drawMiniMap();
     state.lastFrame = performance.now();
+    if (state.started) {
+      window.dispatchEvent(new CustomEvent('bfsu:run-started', {
+        detail: { mode: isEndlessMode() ? 'endless' : 'normal' }
+      }));
+    }
   }
 
   function startGame() {

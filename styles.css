@@ -1923,3 +1923,15 @@ body.real-photo-mode .character-choice-avatar img,
 body.real-photo-mode .avatar-wrap img { image-rendering: auto; }
 body.real-photo-mode .character-choice-avatar img { object-fit: cover; object-position: 50% 22%; transform: scale(1.16); }
 body.real-photo-mode .avatar-wrap img { object-fit: cover; object-position: 50% 26%; transform: scale(1.18); }
+
+/* 通用技能合成卡 */
+.upgrade-card.is-synthesis {
+  border-color: rgba(255, 217, 140, .42);
+  background: radial-gradient(circle at 90% 6%, rgba(255, 196, 94, .18), transparent 38%), linear-gradient(155deg, rgba(38, 88, 79, .98), rgba(18, 51, 48, .99));
+}
+.upgrade-card.is-synthesis .upgrade-card-icon { background: linear-gradient(145deg, #ffe6aa, #efad4e); }
+.upgrade-card.is-synthesis .upgrade-card-level { color: #fff0c5; border-color: rgba(255, 217, 140, .3); background: rgba(255, 217, 140, .10); }
+.upgrade-card .upgrade-recipe { display: block; margin: -1px 0 8px; padding: 6px 8px; color: rgba(255, 246, 227, .76); background: rgba(7, 27, 25, .34); border: 1px solid rgba(255, 246, 227, .10); border-radius: 9px; font-size: 9px; font-weight: 700; line-height: 1.45; }
+.upgrade-card.is-synthesis.tier-2 { border-color: rgba(154, 216, 191, .48); }
+.upgrade-card.is-synthesis.tier-3 { border-color: rgba(185, 155, 229, .58); }
+.upgrade-card.is-synthesis.tier-4 { border-color: rgba(255, 190, 103, .72); box-shadow: 0 24px 56px rgba(2, 14, 13, .44), 0 0 32px rgba(255, 183, 74, .16); }

@@ -109,6 +109,10 @@
     }
   }
   const PLAYER_RADIUS = 22;
+  const PLAYER_HIT_RADIUS = 25;
+  const PLAYER_HIT_OFFSET_Y = -16;
+  const ORBIT_RADIUS = 112;
+  const ORBIT_HIT_RADIUS = 18;
   const BASE_MAX_HP = 100;
   const BASE_SPEED = 238;
   const SPRINT_SPEED = 368;
@@ -308,6 +312,8 @@
     vx: 0,
     vy: 0,
     r: PLAYER_RADIUS,
+    hitR: PLAYER_HIT_RADIUS,
+    hitOffsetY: PLAYER_HIT_OFFSET_Y,
     facing: 1,
     walkPhase: 0,
     stepIndex: 0,
@@ -345,6 +351,9 @@
     xpGain: 1,
     luck: 0,
     regen: 0,
+    skillDamageBonus: 0,
+    damageReduction: 0,
+    healMultiplier: 1,
     upgradeCounts: {}
   };
 
@@ -1312,7 +1321,7 @@
     {
       id: 'vitality', name: '保温杯', icon: '♥', max: 4,
       description: () => '最大生命提升 20，并立刻恢复 30 点生命。',
-      apply() { stats.maxHp += 20; player.hp = Math.min(stats.maxHp, player.hp + 30); }
+      apply() { stats.maxHp += 20; player.hp = Math.min(stats.maxHp, player.hp + 30 * stats.healMultiplier); }
     },
     {
       id: 'magnet', name: '吸星大法', icon: '◎', max: 4,
@@ -1343,13 +1352,122 @@
       id: 'regen', name: '规律作息', icon: '☾', max: 4,
       description: () => '每秒恢复 0.4 点生命，长时间生存更稳。',
       apply() { stats.regen += .4; }
+    },
+    {
+      id: 'skillPower', name: '灵光乍现', icon: '灵', max: 5,
+      description: () => '所有专属技能伤害提升 15%。任意通用技能等级提升也会继续增加专属技能伤害。',
+      apply() { stats.skillDamageBonus += .15; }
+    },
+    {
+      id: 'area', name: '气场全开', icon: '域', max: 4,
+      description: () => '老吴撼地掌和虚式：呲的作用范围扩大 10%。',
+      apply() { earthSkill.radius = Math.round(earthSkill.radius * 1.10); voidSkill.radius = Math.round(voidSkill.radius * 1.10); }
+    },
+    {
+      id: 'armor', name: '厚积薄发', icon: '盾', max: 4,
+      description: () => '受到的所有伤害降低 8%。',
+      apply() { stats.damageReduction = Math.min(.60, stats.damageReduction + .08); }
+    },
+    {
+      id: 'healBoost', name: '养生之道', icon: '养', max: 4,
+      description: () => '热咖啡、吉他护体、前女友和生命恢复效果全部提升 15%。',
+      apply() { stats.healMultiplier *= 1.15; }
+    },
+    {
+      id: 'mid_combo', name: '学术连携', icon: '合', max: 1, synthesis: true, tier: 2, tierLabel: '中级',
+      recipeLabel: '论文连发 + 批判性思维 + 手速狂飙 满级合成',
+      components: [{ id: 'volley', level: 5 }, { id: 'damage', level: 5 }, { id: 'haste', level: 5 }],
+      description: () => '专属技能伤害额外 +20%，论文飞弹与猫爪伤害提升 15%。',
+      apply() { stats.skillDamageBonus += .20; stats.damage *= 1.15; if (stats.orbitDamage > 0) stats.orbitDamage *= 1.15; }
+    },
+    {
+      id: 'mid_vital', name: '不屈意志', icon: '生', max: 1, synthesis: true, tier: 2, tierLabel: '中级',
+      recipeLabel: '保温杯 + 厚积薄发 + 规律作息 满级合成',
+      components: [{ id: 'vitality', level: 4 }, { id: 'armor', level: 4 }, { id: 'regen', level: 4 }],
+      description: () => '最大生命 +60 并回满生命，减伤额外 +10%，治疗效果 +20%。',
+      apply() { stats.maxHp += 60; player.hp = stats.maxHp; stats.damageReduction = Math.min(.75, stats.damageReduction + .10); stats.healMultiplier *= 1.20; }
+    },
+    {
+      id: 'mid_resonance', name: '元素共鸣', icon: '共', max: 1, synthesis: true, tier: 2, tierLabel: '中级',
+      recipeLabel: '灵光乍现 + 气场全开 + 时间管理 满级合成',
+      components: [{ id: 'skillPower', level: 5 }, { id: 'area', level: 4 }, { id: 'cooldown', level: 4 }],
+      description: () => '专属技能伤害额外 +25%，技能范围再扩大 10%，冷却缩短 15%。',
+      apply() { stats.skillDamageBonus += .25; earthSkill.radius = Math.round(earthSkill.radius * 1.10); voidSkill.radius = Math.round(voidSkill.radius * 1.10); stats.cooldownMultiplier = Math.max(.35, stats.cooldownMultiplier * .85); }
+    },
+    {
+      id: 'high_truth', name: '真理领域', icon: '真', max: 1, synthesis: true, tier: 3, tierLabel: '高级',
+      recipeLabel: '学术连携 + 元素共鸣 合成',
+      components: [{ id: 'mid_combo', level: 1 }, { id: 'mid_resonance', level: 1 }],
+      description: () => '专属技能伤害 +35%，攻击速度 +15%，额外发射 1 枚论文飞弹。',
+      apply() { stats.skillDamageBonus += .35; stats.attackInterval = Math.max(.15, stats.attackInterval * .85); stats.projectiles += 1; }
+    },
+    {
+      id: 'high_bastion', name: '不息壁垒', icon: '壁', max: 1, synthesis: true, tier: 3, tierLabel: '高级',
+      recipeLabel: '不屈意志 + 元素共鸣 合成',
+      components: [{ id: 'mid_vital', level: 1 }, { id: 'mid_resonance', level: 1 }],
+      description: () => '减伤 +12%，治疗效果 +30%，最大生命 +80 并回满生命。',
+      apply() { stats.damageReduction = Math.min(.80, stats.damageReduction + .12); stats.healMultiplier *= 1.30; stats.maxHp += 80; player.hp = stats.maxHp; }
+    },
+    {
+      id: 'high_omni', name: '全能学者', icon: '全', max: 1, synthesis: true, tier: 3, tierLabel: '高级',
+      recipeLabel: '学术连携 + 不屈意志 合成',
+      components: [{ id: 'mid_combo', level: 1 }, { id: 'mid_vital', level: 1 }],
+      description: () => '专属技能伤害 +25%，暴击倍率 +30%，移动速度 +10%，经验获取 +20%。',
+      apply() { stats.skillDamageBonus += .25; stats.critMultiplier += .30; stats.moveSpeed *= 1.10; stats.xpGain *= 1.20; }
+    },
+    {
+      id: 'final_escape', name: '逃离 BFSU', icon: '终', max: 1, synthesis: true, tier: 4, tierLabel: '最终',
+      recipeLabel: '真理领域 + 不息壁垒 + 全能学者 合成',
+      components: [{ id: 'high_truth', level: 1 }, { id: 'high_bastion', level: 1 }, { id: 'high_omni', level: 1 }],
+      description: () => '全属性大幅提升：专属技能伤害 +60%，攻击与冷却大幅加快，伤害提升并回满生命。',
+      apply() {
+        stats.skillDamageBonus += .60;
+        stats.attackInterval = Math.max(.12, stats.attackInterval * .78);
+        stats.cooldownMultiplier = Math.max(.30, stats.cooldownMultiplier * .75);
+        stats.damage *= 1.30;
+        stats.projectiles += 1;
+        if (stats.orbitDamage > 0) stats.orbitDamage *= 1.30;
+        stats.damageReduction = Math.min(.85, stats.damageReduction + .15);
+        stats.healMultiplier *= 1.50;
+        stats.maxHp += 100;
+        player.hp = stats.maxHp;
+      }
     }
   ];
 
   function upgradeLevel(id) { return stats.upgradeCounts[id] || 0; }
 
+  function canSynthesize(upgrade) {
+    if (!upgrade?.synthesis || upgradeLevel(upgrade.id) >= upgrade.max) return false;
+    return (upgrade.components || []).every((part) => upgradeLevel(part.id) >= part.level);
+  }
+
   function getAvailableUpgrades() {
-    return UPGRADES.filter((upgrade) => upgradeLevel(upgrade.id) < upgrade.max);
+    return UPGRADES.filter((upgrade) => !upgrade.synthesis && upgradeLevel(upgrade.id) < upgrade.max);
+  }
+
+  function getAvailableSynthesisUpgrades() {
+    return UPGRADES
+      .filter(canSynthesize)
+      .sort((a, b) => (a.tier || 2) - (b.tier || 2));
+  }
+
+  function getGeneralUpgradeLevels() {
+    return UPGRADES.reduce((total, upgrade) => (
+      upgrade.synthesis ? total : total + upgradeLevel(upgrade.id)
+    ), 0);
+  }
+
+  function getSkillDamageMultiplier() {
+    return 1 + getGeneralUpgradeLevels() * .03 + stats.skillDamageBonus;
+  }
+
+  function getEarthSkillDamage() {
+    return Math.round(earthSkill.damage * getSkillDamageMultiplier());
+  }
+
+  function getVoidBoltDamage() {
+    return Math.round(140 * getSkillDamageMultiplier());
   }
 
   // ---------- Procedural audio ----------
@@ -1491,7 +1609,9 @@
     exSkill.summon.attackTimer = 0;
     exSkill.summon.orbitAngle = 0;
     earthSkill.cooldownRemaining = 0;
+    earthSkill.radius = 300;
     voidSkill.cooldownRemaining = 0;
+    voidSkill.radius = 180;
     voidSkill.guitarRemaining = 0;
     voidSkill.guitarPulseTimer = 0;
     voidEffects = [];
@@ -1757,9 +1877,9 @@
         skillIcon.textContent = '掌';
         skillBtnIcon.textContent = '掌';
         skillKicker.textContent = '主动技能 · SPACE';
-        skillDesc.textContent = `圆形范围 · ${earthSkill.damage} 伤害`;
+        skillDesc.textContent = `圆形范围 · ${getEarthSkillDamage()} 伤害`;
         pauseSkillControl.hidden = false;
-        pauseSkillText.textContent = `红白学弟专属：「老吴撼地掌」圆形范围 ${earthSkill.damage} 伤害`;
+        pauseSkillText.textContent = `红白学弟专属：「老吴撼地掌」圆形范围 ${getEarthSkillDamage()} 伤害`;
       } else if (isVoidSkill) {
         skillCard.setAttribute('aria-label', '释放虚式：呲，快捷键空格');
         skillName.textContent = '虚式：呲';
@@ -1829,6 +1949,7 @@
     }
 
     earthSkill.cooldownRemaining = getCooldownDuration(earthSkill.cooldown);
+    const earthDamage = getEarthSkillDamage();
     camera.shake = Math.max(camera.shake, .86);
     const cx = player.x;
     const cy = player.y - 8;
@@ -1861,16 +1982,16 @@
       const nx = dx / (dist || 1);
       const ny = dy / (dist || 1);
       const isCritical = rollCritical();
-      const damage = criticalDamage(earthSkill.damage, isCritical);
+      const damage = criticalDamage(earthDamage, isCritical);
       damageEnemy(e, damage, nx * 270, ny * 270, false, isCritical, true);
       hitCount += 1;
     }
 
     playEarthshaker();
-    triggerSkillFlash('老吴撼地掌', `圆形范围 · ${earthSkill.damage} 伤害`);
+    triggerSkillFlash('老吴撼地掌', `圆形范围 · ${earthDamage} 伤害`);
     showToast(
       hitCount > 0
-        ? `老吴撼地掌！命中 ${hitCount} 个敌人，造成 ${earthSkill.damage} 点范围伤害。`
+        ? `老吴撼地掌！命中 ${hitCount} 个敌人，造成 ${earthDamage} 点范围伤害。`
         : '老吴撼地掌！圆形范围内暂时没有敌人。',
       hitCount > 0 ? 2200 : 1500,
       hitCount > 0 ? 'success' : 'tip'
@@ -1914,7 +2035,7 @@
       pushed += 1;
     }
     const missing = Math.max(0, stats.maxHp - player.hp);
-    const healed = Math.min(voidSkill.healPerPulse, missing);
+    const healed = Math.min(voidSkill.healPerPulse * stats.healMultiplier, missing);
     if (healed > 0) {
       player.hp = Math.min(stats.maxHp, player.hp + healed);
       spawnSparks(player.x, player.y - 24, '#9be7d0', 6, 30, 100, .42);
@@ -1989,13 +2110,13 @@
         duration: 6,
         speed: 540,
         radius: 38,
-        damage: 140,
+        damage: getVoidBoltDamage(),
         hitHistory: new Map()
       });
       camera.shake = Math.max(camera.shake, .28);
       playVoidOutcome('bolt');
-      triggerSkillFlash('虚式：呲 · 贯穿', '锁定最近敌人 · 持续 6 秒');
-      showToast('虚式：呲！贯穿物已锁定最近的敌人并发射，持续 6 秒并伤害途经目标。', 2400, 'success');
+      triggerSkillFlash('虚式：呲 · 贯穿', `锁定最近敌人 · ${getVoidBoltDamage()} 伤害 · 持续 6 秒`);
+      showToast(`虚式：呲！贯穿物已锁定最近的敌人并发射，单次造成 ${getVoidBoltDamage()} 点伤害。`, 2400, 'success');
     } else {
       voidSkill.guitarRemaining = 3;
       voidSkill.guitarPulseTimer = 0;
@@ -2414,7 +2535,8 @@
 
   function damagePlayer(amount) {
     if (player.invuln > 0 || state.resultOpen || !state.started) return;
-    player.hp = Math.max(0, player.hp - amount);
+    const finalDamage = Math.max(1, amount * (1 - stats.damageReduction));
+    player.hp = Math.max(0, player.hp - finalDamage);
     player.invuln = .48;
     player.hurtFlash = .34;
     state.damageFlash = 1;
@@ -2655,7 +2777,7 @@
   function getOrbitPositions(centerX = player.x, centerY = player.y - 8, angle = stats.orbitAngle) {
     if (stats.orbitCount <= 0) return [];
     const result = [];
-    const radius = 86;
+    const radius = ORBIT_RADIUS;
     for (let i = 0; i < stats.orbitCount; i++) {
       const a = angle + i * TAU / stats.orbitCount;
       result.push({ x: centerX + Math.cos(a) * radius, y: centerY + Math.sin(a) * radius, angle: a });
@@ -2683,10 +2805,11 @@
     else girlfriend.facing = player.facing;
 
     // The summoned ally mirrors the glasses senior's stats and also receives the shared regen buff.
+    const sharedRegen = exSkill.regenPerSecond * stats.healMultiplier;
     girlfriend.maxHp = stats.maxHp;
-    girlfriend.hp = Math.min(girlfriend.maxHp, girlfriend.hp + exSkill.regenPerSecond * dt);
+    girlfriend.hp = Math.min(girlfriend.maxHp, girlfriend.hp + sharedRegen * dt);
     if (player.hp > 0 && player.hp < stats.maxHp) {
-      player.hp = Math.min(stats.maxHp, player.hp + exSkill.regenPerSecond * dt);
+      player.hp = Math.min(stats.maxHp, player.hp + sharedRegen * dt);
     }
 
     // Independent automatic volley using the same projectile stats as the glasses senior.
@@ -2712,7 +2835,7 @@
           const orb = orbs[j];
           const orbDx = wrapDelta(e.x - orb.x, WORLD.w);
           const orbDy = wrapDelta(e.y - orb.y, WORLD.h);
-          const hitDist = e.r + 16;
+          const hitDist = e.r + ORBIT_HIT_RADIUS;
           if (orbDx * orbDx + orbDy * orbDy < hitDist * hitDist) {
             const d = Math.hypot(orbDx, orbDy) || 1;
             const isCritical = rollCritical(false, getActiveCritBonus());
@@ -2748,7 +2871,7 @@
           const orb = orbs[j];
           const dx = wrapDelta(e.x - orb.x, WORLD.w);
           const dy = wrapDelta(e.y - orb.y, WORLD.h);
-          const hitDist = e.r + 16;
+          const hitDist = e.r + ORBIT_HIT_RADIUS;
           if (dx * dx + dy * dy < hitDist * hitDist) {
             const catExecution = skill.active && selectedCharacter.id === SKILL_OWNER_ID;
             if (catExecution && !e.isBoss) {
@@ -3020,17 +3143,20 @@
       const dx = wrapDelta(player.x - e.x, WORLD.w);
       const dy = wrapDelta(player.y - e.y, WORLD.h);
       const pd = Math.hypot(dx, dy) || 1;
-      const contact = e.r + player.r - 3;
-      if (pd < contact) {
+      const hitDx = dx;
+      const hitDy = wrapDelta((player.y + player.hitOffsetY) - (e.y - e.r * .2), WORLD.h);
+      const hitDist = Math.hypot(hitDx, hitDy) || 1;
+      const contact = e.r + player.hitR - 2;
+      if (hitDist < contact) {
         if (e.attackCooldown <= 0 && player.invuln <= 0) {
           damagePlayer(e.damage);
           e.attackCooldown = e.isBoss ? 1.15 : 1.05;
           if (state.resultOpen) break;
         }
-        if (!e.isBoss && pd > 0) {
-          const push = (contact - pd) * .14;
-          e.x -= dx / pd * push;
-          e.y -= dy / pd * push;
+        if (!e.isBoss) {
+          const push = (contact - hitDist) * .14;
+          e.x -= hitDx / hitDist * push;
+          e.y -= hitDy / hitDist * push;
         }
       }
 
@@ -3153,7 +3279,7 @@
           activateMagnetEffect();
         } else {
           const before = player.hp;
-          player.hp = Math.min(stats.maxHp, player.hp + p.amount);
+          player.hp = Math.min(stats.maxHp, player.hp + p.amount * stats.healMultiplier);
           const healed = Math.round(player.hp - before);
           spawnSparks(player.x, player.y - 28, '#9ad8bf', 8, 35, 110, .45);
           playPickup();
@@ -3271,7 +3397,7 @@
     if (!state.resultOpen) updateEnemies(dt);
     if (!state.resultOpen) updateCollectibles(dt);
     if (!state.resultOpen && stats.regen > 0 && player.hp > 0 && player.hp < stats.maxHp) {
-      player.hp = Math.min(stats.maxHp, player.hp + stats.regen * dt);
+      player.hp = Math.min(stats.maxHp, player.hp + stats.regen * stats.healMultiplier * dt);
     }
     updateCamera(dt);
     if (!isEndlessMode() && !state.resultOpen && state.runTime >= RUN_DURATION) endRun(true);
@@ -3316,12 +3442,17 @@
     state.pendingLevelUps = Math.max(1, state.pendingLevelUps);
 
     const pool = getAvailableUpgrades();
+    const synthesisPool = getAvailableSynthesisUpgrades();
     // Maxed generic upgrades are removed from the pool, so they can never be offered again.
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    currentUpgradeChoices = pool.slice(0, 3);
+    const guaranteedSynthesis = synthesisPool.slice(0, 2);
+    currentUpgradeChoices = [...guaranteedSynthesis, ...pool.slice(0, 3 - guaranteedSynthesis.length)];
+    if (currentUpgradeChoices.length < 3) {
+      currentUpgradeChoices.push(...synthesisPool.slice(guaranteedSynthesis.length, 3 - pool.slice(0, 3 - guaranteedSynthesis.length).length));
+    }
     if (!currentUpgradeChoices.length) {
       // Every generic upgrade is at max level: grant no stats and show no further choices.
       state.levelUpOpen = false;
@@ -3338,18 +3469,23 @@
     currentUpgradeChoices.forEach((upgrade, index) => {
       const current = upgradeLevel(upgrade.id);
       const next = current + 1;
+      const synthesis = !!upgrade.synthesis;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'upgrade-card' + (current === 0 ? ' is-new' : '');
+      card.className = 'upgrade-card' + (current === 0 ? ' is-new' : '') + (synthesis ? ` is-synthesis tier-${upgrade.tier}` : '');
       card.dataset.upgradeIndex = String(index);
       card.setAttribute('aria-label', `${upgrade.name}：${upgrade.description(next)}`);
-      const pips = Array.from({ length: upgrade.max }, (_, i) => `<i class="${i < next ? 'is-on' : ''}"></i>`).join('');
+      const pipCount = synthesis ? (upgrade.components?.length || 1) : upgrade.max;
+      const pips = Array.from({ length: pipCount }, (_, i) => `<i class="${synthesis || i < next ? 'is-on' : ''}"></i>`).join('');
+      const levelLabel = synthesis ? `${upgrade.tierLabel}合成` : (current === 0 ? '新技能' : `Lv.${next} / ${upgrade.max}`);
+      const recipe = synthesis ? `<span class="upgrade-recipe">配方：${upgrade.recipeLabel}</span>` : '';
       card.innerHTML = `
         <span class="upgrade-card-top">
           <span class="upgrade-card-icon">${upgrade.icon}</span>
-          <span class="upgrade-card-level">${current === 0 ? '新技能' : `Lv.${next} / ${upgrade.max}`}</span>
+          <span class="upgrade-card-level">${levelLabel}</span>
         </span>
         <h3>${upgrade.name}</h3>
+        ${recipe}
         <p>${upgrade.description(next)}</p>
         <span class="upgrade-card-foot">
           <span class="upgrade-pips">${pips}</span>
@@ -3370,7 +3506,7 @@
     if (!upgrade) return;
 
     const currentLevel = upgradeLevel(upgrade.id);
-    if (currentLevel >= upgrade.max) {
+    if (currentLevel >= upgrade.max || (upgrade.synthesis && !canSynthesize(upgrade))) {
       // Stale/maxed choice safety: never allow a generic skill to exceed its max level.
       upgradeOverlay.hidden = true;
       state.levelUpOpen = false;
@@ -3400,7 +3536,10 @@
     updateHUD(true);
     state.lastFrame = performance.now();
 
-    if (nextLevel >= upgrade.max) {
+    if (upgrade.synthesis) {
+      playSkillReady();
+      showToast(`合成成功！获得${upgrade.tierLabel}通用技能「${upgrade.name}」。`, 2400, 'success');
+    } else if (nextLevel >= upgrade.max) {
       showToast(`「${upgrade.name}」已满级，之后不会再出现在升级选择中。`, 1900, 'success');
     }
 
@@ -3828,7 +3967,7 @@
       c.strokeStyle = '#173f3b';
       c.lineWidth = 3.5;
       c.beginPath();
-      c.arc(0, 0, 16 * pulse, 0, TAU);
+      c.arc(0, 0, ORBIT_HIT_RADIUS * pulse, 0, TAU);
       c.fill();
       c.stroke();
       c.shadowBlur = 0;
@@ -4460,16 +4599,20 @@
   function drawPlayer(c) {
     const moving = player.moving;
     const s = player.sprinting ? 1.22 : 1;
-    const bob = 4 + Math.sin(state.time * 2.15) * 2.2 + (moving ? Math.abs(Math.sin(player.walkPhase)) * 4.2 : 0);
+    const stepWave = moving ? Math.sin(player.walkPhase) : 0;
+    const stepLift = moving ? Math.abs(Math.sin(player.walkPhase)) : 0;
+    const strideBoost = player.sprinting ? 1.42 : 1;
+    const bob = 4 + Math.sin(state.time * 2.15) * 2.2 + stepLift * 6.4 * strideBoost;
     const pdx = wrapNear(player.x, camera.x, WORLD.w) - player.x;
     const pdy = wrapNear(player.y, camera.y, WORLD.h) - player.y;
     c.save();
     c.translate(pdx, pdy);
     c.save();
     // The whole body floats: a soft shadow on the ground and a photo sticker above.
-    c.fillStyle = `rgba(15, 36, 29, ${player.sprinting ? .27 : .23})`;
+    const shadowSquash = moving ? 1 - stepLift * .12 : 1;
+    c.fillStyle = `rgba(15, 36, 29, ${(player.sprinting ? .27 : .23) * (moving ? .86 + stepLift * .14 : 1)})`;
     c.beginPath();
-    c.ellipse(player.x + player.facing * 4, player.y + 18, player.sprinting ? 38 : 33, 12, 0, 0, TAU);
+    c.ellipse(player.x + player.facing * 4 + stepWave * 2.5, player.y + 18, (player.sprinting ? 38 : 33) * shadowSquash, 12 * (.9 + stepLift * .1), 0, 0, TAU);
     c.fill();
 
     if (skill.active) {
@@ -4529,12 +4672,14 @@
 
     if (heroImg.naturalWidth > 0) {
       c.save();
-      c.translate(player.x, player.y - 14 - bob);
+      c.translate(player.x + stepWave * player.facing * 2.4, player.y - 14 - bob);
       const tilt = moving
-        ? Math.sin(player.walkPhase) * (player.sprinting ? .07 : .04) + clamp(player.vx / BASE_SPEED, -1, 1) * .026
+        ? Math.sin(player.walkPhase) * (player.sprinting ? .09 : .065) + clamp(player.vx / BASE_SPEED, -1, 1) * .026
         : Math.sin(state.time * 1.7) * .012;
       c.rotate(tilt);
-      c.scale(player.facing, 1);
+      const walkStretch = moving ? 1 + stepLift * .045 : 1;
+      const walkLean = moving ? 1 - stepLift * .028 : 1;
+      c.scale(player.facing * walkLean, walkStretch);
       if (player.invuln > 0) c.globalAlpha = .62 + Math.abs(Math.sin(state.time * 38)) * .3;
       const drawW = 118 * s;
       const drawH = 118 * s;
@@ -5362,6 +5507,9 @@
     stats.xpGain = 1;
     stats.luck = 0;
     stats.regen = 0;
+    stats.skillDamageBonus = 0;
+    stats.damageReduction = 0;
+    stats.healMultiplier = 1;
     stats.upgradeCounts = {};
 
     skill.active = false;
@@ -5380,7 +5528,9 @@
     exSkill.summon.attackTimer = 0;
     exSkill.summon.orbitAngle = 0;
     earthSkill.cooldownRemaining = 0;
+    earthSkill.radius = 300;
     voidSkill.cooldownRemaining = 0;
+    voidSkill.radius = 180;
     voidSkill.guitarRemaining = 0;
     voidSkill.guitarPulseTimer = 0;
 

@@ -109,8 +109,7 @@
     }
   }
   const PLAYER_RADIUS = 22;
-  const PLAYER_HIT_RADIUS = 25;
-  const PLAYER_HIT_OFFSET_Y = -16;
+  const DEFAULT_SPRITE_BOUNDS = Object.freeze({ x0: 0, y0: 0, x1: 1, y1: 1 });
   const ORBIT_RADIUS = 112;
   const ORBIT_HIT_RADIUS = 18;
   const BASE_MAX_HP = 100;
@@ -139,6 +138,8 @@
     character.image.src = character.imageSrc;
     character.realImage = new Image();
     character.realImage.src = character.realImageSrc;
+    setupImageBounds(character.image);
+    setupImageBounds(character.realImage);
   });
   const VOID_IMAGES = {
     snap: new Image(),
@@ -173,6 +174,45 @@
     });
   }
   window.addEventListener('bfsu:real-mode-changed', (event) => setRealMode(!!event.detail?.enabled));
+
+  function computeImageAlphaBounds(img) {
+    try {
+      const sample = 128;
+      const sampleCanvas = document.createElement('canvas');
+      sampleCanvas.width = sample;
+      sampleCanvas.height = sample;
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+      if (!sampleCtx) return null;
+      sampleCtx.clearRect(0, 0, sample, sample);
+      sampleCtx.drawImage(img, 0, 0, sample, sample);
+      const data = sampleCtx.getImageData(0, 0, sample, sample).data;
+      let minX = sample, minY = sample, maxX = -1, maxY = -1;
+      for (let y = 0; y < sample; y++) {
+        for (let x = 0; x < sample; x++) {
+          if (data[(y * sample + x) * 4 + 3] < 24) continue;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (maxX < minX || maxY < minY) return null;
+      return { x0: minX / sample, y0: minY / sample, x1: (maxX + 1) / sample, y1: (maxY + 1) / sample };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function setupImageBounds(img) {
+    img.alphaBounds = DEFAULT_SPRITE_BOUNDS;
+    const update = () => {
+      const bounds = computeImageAlphaBounds(img);
+      if (bounds) img.alphaBounds = bounds;
+    };
+    if (typeof img.addEventListener === 'function') img.addEventListener('load', update, { once: true });
+    if (img.complete && img.naturalWidth > 0) update();
+  }
+
   const characterCanUseSkill = (character = selectedCharacter) => !!character.exclusiveSkill;
 
   // ---------- World data (one tile, repeated 3 × 3 across the enlarged map) ----------
@@ -312,8 +352,6 @@
     vx: 0,
     vy: 0,
     r: PLAYER_RADIUS,
-    hitR: PLAYER_HIT_RADIUS,
-    hitOffsetY: PLAYER_HIT_OFFSET_Y,
     facing: 1,
     walkPhase: 0,
     stepIndex: 0,
@@ -3143,20 +3181,20 @@
       const dx = wrapDelta(player.x - e.x, WORLD.w);
       const dy = wrapDelta(player.y - e.y, WORLD.h);
       const pd = Math.hypot(dx, dy) || 1;
-      const hitDx = dx;
-      const hitDy = wrapDelta((player.y + player.hitOffsetY) - (e.y - e.r * .2), WORLD.h);
-      const hitDist = Math.hypot(hitDx, hitDy) || 1;
-      const contact = e.r + player.hitR - 2;
-      if (hitDist < contact) {
+      const playerSpriteRect = getPlayerSpriteBounds();
+      const enemyRelX = wrapDelta(e.x - player.x, WORLD.w);
+      const enemyRelY = wrapDelta(e.y - player.y, WORLD.h);
+      const contact = getCircleRectCollision(enemyRelX, enemyRelY, e.r, playerSpriteRect);
+      if (contact) {
         if (e.attackCooldown <= 0 && player.invuln <= 0) {
           damagePlayer(e.damage);
           e.attackCooldown = e.isBoss ? 1.15 : 1.05;
           if (state.resultOpen) break;
         }
         if (!e.isBoss) {
-          const push = (contact - hitDist) * .14;
-          e.x -= hitDx / hitDist * push;
-          e.y -= hitDy / hitDist * push;
+          const push = contact.overlap * .14;
+          e.x += contact.nx * push;
+          e.y += contact.ny * push;
         }
       }
 
@@ -4596,13 +4634,76 @@
     c.restore();
   }
 
-  function drawPlayer(c) {
+  function getPlayerAnimationState() {
     const moving = player.moving;
     const s = player.sprinting ? 1.22 : 1;
     const stepWave = moving ? Math.sin(player.walkPhase) : 0;
     const stepLift = moving ? Math.abs(Math.sin(player.walkPhase)) : 0;
     const strideBoost = player.sprinting ? 1.42 : 1;
     const bob = 4 + Math.sin(state.time * 2.15) * 2.2 + stepLift * 6.4 * strideBoost;
+    const anchorX = player.x + stepWave * player.facing * 2.4;
+    const anchorY = player.y - 14 - bob;
+    const tilt = moving
+      ? Math.sin(player.walkPhase) * (player.sprinting ? .09 : .065) + clamp(player.vx / BASE_SPEED, -1, 1) * .026
+      : Math.sin(state.time * 1.7) * .012;
+    const walkStretch = moving ? 1 + stepLift * .045 : 1;
+    const walkLean = moving ? 1 - stepLift * .028 : 1;
+    return {
+      moving, s, stepWave, stepLift, bob, anchorX, anchorY, tilt,
+      scaleX: player.facing * walkLean, scaleY: walkStretch,
+      drawW: 118 * s, drawH: 118 * s
+    };
+  }
+
+  function getPlayerSpriteBounds() {
+    const anim = getPlayerAnimationState();
+    const b = heroImg.alphaBounds || DEFAULT_SPRITE_BOUNDS;
+    const localLeft = -anim.drawW / 2 + b.x0 * anim.drawW;
+    const localRight = -anim.drawW / 2 + b.x1 * anim.drawW;
+    const localTop = -anim.drawH + 3 + b.y0 * anim.drawH;
+    const localBottom = -anim.drawH + 3 + b.y1 * anim.drawH;
+    const cos = Math.cos(anim.tilt);
+    const sin = Math.sin(anim.tilt);
+    const originX = anim.anchorX - player.x;
+    const originY = anim.anchorY - player.y;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const corners = [[localLeft, localTop], [localRight, localTop], [localRight, localBottom], [localLeft, localBottom]];
+    for (let i = 0; i < corners.length; i++) {
+      const sx = corners[i][0] * anim.scaleX;
+      const sy = corners[i][1] * anim.scaleY;
+      const worldX = originX + sx * cos - sy * sin;
+      const worldY = originY + sx * sin + sy * cos;
+      if (worldX < minX) minX = worldX;
+      if (worldX > maxX) maxX = worldX;
+      if (worldY < minY) minY = worldY;
+      if (worldY > maxY) maxY = worldY;
+    }
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
+
+  function getCircleRectCollision(cx, cy, radius, rect) {
+    const nearestX = clamp(cx, rect.x, rect.x + rect.w);
+    const nearestY = clamp(cy, rect.y, rect.y + rect.h);
+    let dx = cx - nearestX;
+    let dy = cy - nearestY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= radius * radius) return null;
+    if (d2 > 1e-6) {
+      const d = Math.sqrt(d2);
+      return { nx: dx / d, ny: dy / d, overlap: radius - d };
+    }
+    const left = cx - rect.x, right = rect.x + rect.w - cx;
+    const top = cy - rect.y, bottom = rect.y + rect.h - cy;
+    const min = Math.min(left, right, top, bottom);
+    if (min === left) return { nx: -1, ny: 0, overlap: radius + left };
+    if (min === right) return { nx: 1, ny: 0, overlap: radius + right };
+    if (min === top) return { nx: 0, ny: -1, overlap: radius + top };
+    return { nx: 0, ny: 1, overlap: radius + bottom };
+  }
+
+  function drawPlayer(c) {
+    const anim = getPlayerAnimationState();
+    const { moving, s, stepWave, stepLift, bob } = anim;
     const pdx = wrapNear(player.x, camera.x, WORLD.w) - player.x;
     const pdy = wrapNear(player.y, camera.y, WORLD.h) - player.y;
     c.save();
@@ -4672,17 +4773,12 @@
 
     if (heroImg.naturalWidth > 0) {
       c.save();
-      c.translate(player.x + stepWave * player.facing * 2.4, player.y - 14 - bob);
-      const tilt = moving
-        ? Math.sin(player.walkPhase) * (player.sprinting ? .09 : .065) + clamp(player.vx / BASE_SPEED, -1, 1) * .026
-        : Math.sin(state.time * 1.7) * .012;
-      c.rotate(tilt);
-      const walkStretch = moving ? 1 + stepLift * .045 : 1;
-      const walkLean = moving ? 1 - stepLift * .028 : 1;
-      c.scale(player.facing * walkLean, walkStretch);
+      c.translate(anim.anchorX, anim.anchorY);
+      c.rotate(anim.tilt);
+      c.scale(anim.scaleX, anim.scaleY);
       if (player.invuln > 0) c.globalAlpha = .62 + Math.abs(Math.sin(state.time * 38)) * .3;
-      const drawW = 118 * s;
-      const drawH = 118 * s;
+      const drawW = anim.drawW;
+      const drawH = anim.drawH;
       c.shadowColor = skill.active ? 'rgba(255, 197, 88, .88)' : 'rgba(14, 33, 27, .34)';
       c.shadowBlur = skill.active ? 28 : 13;
       c.shadowOffsetX = skill.active ? 0 : 4;

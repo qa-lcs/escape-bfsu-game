@@ -4639,19 +4639,22 @@
     const s = player.sprinting ? 1.22 : 1;
     const stepWave = moving ? Math.sin(player.walkPhase) : 0;
     const stepLift = moving ? Math.abs(Math.sin(player.walkPhase)) : 0;
-    const strideBoost = player.sprinting ? 1.42 : 1;
-    const bob = 4 + Math.sin(state.time * 2.15) * 2.2 + stepLift * 6.4 * strideBoost;
+    const drawW = 118 * s;
+    const drawH = 118 * s;
+    const bounds = heroImg.alphaBounds || DEFAULT_SPRITE_BOUNDS;
+    const idleBreath = moving ? 1 : 1 + Math.sin(state.time * 2.15) * .012;
+    const scaleY = moving ? 1 + stepLift * .045 : idleBreath;
+    const swing = moving ? 1 - stepLift * .028 : 1;
+    const contentBottom = -drawH + 3 + bounds.y1 * drawH;
+    const groundY = player.y + 14;
     const anchorX = player.x + stepWave * player.facing * 2.4;
-    const anchorY = player.y - 14 - bob;
+    const anchorY = groundY - contentBottom * scaleY;
     const tilt = moving
       ? Math.sin(player.walkPhase) * (player.sprinting ? .09 : .065) + clamp(player.vx / BASE_SPEED, -1, 1) * .026
       : Math.sin(state.time * 1.7) * .012;
-    const walkStretch = moving ? 1 + stepLift * .045 : 1;
-    const walkLean = moving ? 1 - stepLift * .028 : 1;
     return {
-      moving, s, stepWave, stepLift, bob, anchorX, anchorY, tilt,
-      scaleX: player.facing * walkLean, scaleY: walkStretch,
-      drawW: 118 * s, drawH: 118 * s
+      moving, s, stepWave, stepLift, anchorX, anchorY, tilt,
+      scaleX: player.facing * swing, scaleY, drawW, drawH, groundY
     };
   }
 
@@ -4703,17 +4706,17 @@
 
   function drawPlayer(c) {
     const anim = getPlayerAnimationState();
-    const { moving, s, stepWave, stepLift, bob } = anim;
+    const { moving, s, stepWave, stepLift } = anim;
     const pdx = wrapNear(player.x, camera.x, WORLD.w) - player.x;
     const pdy = wrapNear(player.y, camera.y, WORLD.h) - player.y;
     c.save();
     c.translate(pdx, pdy);
     c.save();
-    // The whole body floats: a soft shadow on the ground and a photo sticker above.
-    const shadowSquash = moving ? 1 - stepLift * .12 : 1;
-    c.fillStyle = `rgba(15, 36, 29, ${(player.sprinting ? .27 : .23) * (moving ? .86 + stepLift * .14 : 1)})`;
+    // Feet stay planted on the ground shadow; movement uses squash, stretch and tilt rather than floating up.
+    const shadowSquash = moving ? 1 - stepLift * .10 : 1;
+    c.fillStyle = `rgba(15, 36, 29, ${(player.sprinting ? .27 : .23) * (moving ? .9 + stepLift * .1 : 1)})`;
     c.beginPath();
-    c.ellipse(player.x + player.facing * 4 + stepWave * 2.5, player.y + 18, (player.sprinting ? 38 : 33) * shadowSquash, 12 * (.9 + stepLift * .1), 0, 0, TAU);
+    c.ellipse(player.x + player.facing * 3 + stepWave * 1.2, anim.groundY + 1, (player.sprinting ? 40 : 35) * shadowSquash, 8.5 * (.94 + stepLift * .06), 0, 0, TAU);
     c.fill();
 
     if (skill.active) {
@@ -4801,9 +4804,10 @@
       c.fillText('逃', player.x, player.y - 37);
     }
 
-    // Overhead diamond keeps the floating sticker easy to find in a crowd.
+    // Overhead diamond follows the actual top of the current sprite.
+    const spriteBounds = getPlayerSpriteBounds();
     c.save();
-    c.translate(player.x, player.y - 146 - bob * .45 + Math.sin(state.time * 3.2) * 2.5);
+    c.translate(player.x, player.y + spriteBounds.y - 20 + Math.sin(state.time * 3.2) * 2.5);
     c.rotate(Math.PI / 4);
     c.fillStyle = '#ffe19b';
     c.strokeStyle = '#193b37';
